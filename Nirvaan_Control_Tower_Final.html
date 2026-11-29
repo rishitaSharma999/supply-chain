@@ -1,0 +1,736 @@
+<!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style><style>
+.opsgrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.opsgrid>div{min-width:0}.heatgrid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}.heatcell{border:1px solid currentColor;border-radius:7px;padding:10px 4px;cursor:pointer;text-align:center;background:var(--surface2);font:inherit}.heatcell strong,.heatcell small{display:block}.risk-red{color:#ff8888;background:#44252d}.risk-amber{color:#ffd078;background:#403523}.risk-green{color:#75dbb2;background:#173c35}.queueitem{display:flex;align-items:center;justify-content:space-between;gap:8px;border-bottom:1px solid var(--line);padding:9px 0}.mapframe{background:#101c2b;border:1px solid #34465a;border-radius:8px;overflow:hidden}.mapframe svg{width:100%;height:auto;display:block}.mapframe text{fill:#dbe9f7;font:11px system-ui;pointer-events:none}.mapframe g[tabindex]{cursor:pointer}.mapframe g[tabindex]:focus circle{stroke:white;stroke-width:3}.maplegend{display:flex;gap:15px;flex-wrap:wrap;font-size:12px;margin:8px 0}.phone{max-width:350px;margin:auto;border:7px solid #394552;border-radius:27px;background:#f7fafc;color:#182536;padding:16px;box-shadow:0 8px 24px #0005}.phone label{display:block;font-size:12px;margin:10px 0}.phone input:not([type=file]){width:100%;padding:8px;border:1px solid #b8c7d7;border-radius:5px;background:white;color:#182536}.phone canvas{width:100%;height:130px;background:white;border:1px solid #b8c7d7;border-radius:6px;touch-action:none}.phone .action{background:#166aaf;color:white}.phone h3{color:#182536}.phone .mini{color:#46566b}.shipselect{cursor:pointer}.shipselect.selected td{background:var(--tint-nirv)}.proofthumb{max-height:100px;max-width:100%;object-fit:contain;background:white;border-radius:5px}.alertline{padding:7px 0;border-bottom:1px solid var(--line)}@media(max-width:760px){.opsgrid{grid-template-columns:1fr}.heatgrid{grid-template-columns:repeat(3,1fr)}}
+</style></head><body>
+<title>Nirvaan Dispatch Planner</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: sticky lever rail beside a working column: headline, scorecard, two charts, depot board, depot drill-down. */
+:root{
+  --bg:#f2f5f9; --surface:#ffffff; --surface2:#f6f8fb; --ink:#14181f; --ink2:#586271; --line:#e2e7ee; --axis:#bfc6d1;
+  --nirv:#257de0; --today:#f47230; --cap:#586271;
+  --good:#0aac23; --goodink:#006c10; --warn:#fbb315; --crit:#dc3c3d; --critink:#b3262a;
+  --tint-good:#e6f6e9; --tint-warn:#fff3d6; --tint-crit:#fde8e8; --tint-nirv:#e8f1fc; --tint-today:#fdece3;
+  --font:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif; --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0c0f14; --surface:#161a21; --surface2:#1b2029; --ink:#eceff4; --ink2:#9aa3b1; --line:#272d37; --axis:#434b58;
+  --nirv:#338ced; --today:#e76624; --cap:#9aa3b1; --goodink:#53c556; --critink:#f0777a;
+  --tint-good:#12281a; --tint-warn:#2f2710; --tint-crit:#331a1b; --tint-nirv:#14233a; --tint-today:#33200f; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0c0f14; --surface:#161a21; --surface2:#1b2029; --ink:#eceff4; --ink2:#9aa3b1; --line:#272d37; --axis:#434b58;
+  --nirv:#338ced; --today:#e76624; --cap:#9aa3b1; --goodink:#53c556; --critink:#f0777a;
+  --tint-good:#12281a; --tint-warn:#2f2710; --tint-crit:#331a1b; --tint-nirv:#14233a; --tint-today:#33200f; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:14px/1.5 var(--font);-webkit-text-size-adjust:100%}
+.shell{max-width:1360px;margin:0 auto;padding-block:20px 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{margin:0;font-weight:600;text-wrap:balance;letter-spacing:-.01em}
+.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin-bottom:16px}
+.top h1{font-size:22px}
+.top .sub{color:var(--ink2);font-size:13px}
+.tag{font:500 11px/1 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);border:1px solid var(--line);border-radius:3px;padding:3px 5px;background:var(--surface)}
+.grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+@media(min-width:980px){.grid{grid-template-columns:300px minmax(0,1fr)}}
+.rail{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;display:flex;flex-direction:column;gap:18px}
+@media(min-width:980px){.rail{position:sticky;top:calc(env(safe-area-inset-top,0px) + 12px);max-height:calc(100vh - 24px);overflow:auto}}
+.col{display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:16px;min-width:0}
+.card h2{font-size:16px}
+.card .lede{color:var(--ink2);font-size:13px;margin:2px 0 12px;max-width:68ch}
+.lab{font:500 11px/1.2 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--ink2)}
+.ctl{display:flex;flex-direction:column;gap:6px}
+.ctl .row{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.ctl output{font:500 13px var(--mono);color:var(--ink)}
+.ctl small{color:var(--ink2);font-size:12px;line-height:1.4}
+input[type=range]{width:100%;accent-color:var(--nirv);margin:2px 0;min-height:24px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+button{font:inherit;color:inherit}
+.chip{border:1px solid var(--line);background:var(--surface2);border-radius:4px;padding:3px 8px;font-size:12px;cursor:pointer}
+.chip:hover{border-color:var(--nirv)}
+:focus-visible{outline:2px solid var(--nirv);outline-offset:2px}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:4px;padding:3px 8px;font-size:12px;font-weight:500}
+.pill.good{background:var(--tint-good);color:var(--goodink)}
+.pill.warn{background:var(--tint-warn);color:var(--ink)}
+.pill.crit{background:var(--tint-crit);color:var(--critink)}
+.rules{display:flex;flex-direction:column;gap:6px;font-size:12.5px;color:var(--ink2);border-top:1px solid var(--line);padding-top:14px}
+.rules b{color:var(--ink);font-weight:500}
+.need{background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:10px;font-size:12.5px;display:flex;flex-direction:column;gap:4px}
+.need b{font-family:var(--mono);font-weight:500}
+.reset{align-self:flex-start;border:1px solid var(--line);background:transparent;border-radius:4px;padding:5px 10px;cursor:pointer;font-size:12.5px}
+.reset:hover{border-color:var(--nirv)}
+/* headline */
+.head{display:grid;gap:10px}
+.head h2{font-size:22px;line-height:1.25;letter-spacing:-.015em}
+.head h2 .n{color:var(--nirv)}
+.head p{margin:0;color:var(--ink2);max-width:76ch}
+.head p b{color:var(--ink);font-weight:500}
+/* tables */
+.wrap{overflow-x:auto;margin-inline:-4px;padding-inline:4px}
+table{border-collapse:collapse;width:100%;font-size:13px}
+th,td{padding:7px 10px;text-align:right;white-space:nowrap;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left}
+thead th{font:500 11px/1.25 var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);white-space:normal;vertical-align:bottom;border-bottom:1px solid var(--axis)}
+td.num,td.mono{font-family:var(--mono);font-variant-numeric:tabular-nums;font-size:12.5px}
+tbody tr:hover td{background:var(--surface2)}
+tr.sel td{background:var(--tint-nirv)}
+tfoot td{font-weight:600;border-top:1px solid var(--axis);border-bottom:0}
+.score td:nth-child(2){color:var(--today)}
+.score th.t{color:var(--ink)}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+.delta{display:inline-flex;gap:4px;align-items:center;border-radius:4px;padding:2px 7px;font:500 12px var(--mono)}
+.delta.good{background:var(--tint-good);color:var(--goodink)}
+.delta.bad{background:var(--tint-crit);color:var(--critink)}
+.delta.flat{background:var(--surface2);color:var(--ink2)}
+.sub2{display:block;color:var(--ink2);font-size:11.5px;font-weight:400;white-space:normal}
+.score td:first-child{white-space:normal;min-width:190px}
+.score td:nth-child(2),.score td:nth-child(3){color:var(--ink)}
+/* charts */
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12.5px;margin:0 0 6px;color:var(--ink)}
+.legend i{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
+.legend i.dash{background:none;border-top:2px dashed var(--cap);height:0}
+.chart{position:relative;width:100%}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{font:11px var(--font);fill:var(--ink2)}
+.chart .big{fill:var(--ink);font-weight:500}
+.tip{position:absolute;pointer-events:none;background:var(--surface);border:1px solid var(--axis);border-radius:4px;padding:8px 10px;font-size:12px;line-height:1.45;box-shadow:0 6px 18px rgba(0,0,0,.16);z-index:5;white-space:nowrap}
+.tip b{font-weight:600}
+.tip .r{display:flex;justify-content:space-between;gap:14px;font-family:var(--mono);font-size:11.5px}
+details{margin-top:8px;font-size:12.5px;color:var(--ink2)}
+details summary{cursor:pointer;width:max-content}
+details .wrap{margin-top:8px;max-height:260px;overflow:auto}
+.note{font-size:12px;color:var(--ink2);margin:8px 0 0}
+/* board */
+.bar{display:block;height:3px;margin-top:3px;border-radius:2px;background:var(--nirv);margin-left:auto}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:5px;overflow:hidden;background:var(--surface2)}
+.seg button{border:0;background:transparent;padding:6px 12px;cursor:pointer;font-size:13px}
+.seg button[aria-pressed=true]{background:var(--nirv);color:#fff;font-weight:500}
+.bh{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:10px;margin-bottom:10px}
+select{font:inherit;color:var(--ink);background:var(--surface2);border:1px solid var(--line);border-radius:4px;padding:5px 8px;max-width:100%}
+.stat{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;white-space:nowrap}
+.stat.short{color:var(--critink)}.stat.watch{color:var(--ink)}.stat.ok{color:var(--goodink)}
+.stat.watch .g{color:#b07a00}
+button.dep{border:0;background:none;cursor:pointer;font:500 13px var(--mono);color:var(--nirv);padding:0;text-decoration:underline;text-underline-offset:3px}
+.zone{color:var(--ink2);font-size:11.5px;margin-left:6px}
+/* drill-down */
+.kv{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:0 0 14px}
+.kv div{border:1px solid var(--line);border-radius:4px;padding:8px 10px;background:var(--surface2)}
+.kv .v{display:block;font:500 17px var(--mono);margin-top:2px;font-variant-numeric:tabular-nums}
+.cal{display:grid;grid-template-columns:200px repeat(7,minmax(70px,1fr));gap:2px;min-width:720px;font-size:12.5px}
+.cal .hd{font:500 11px var(--mono);letter-spacing:.04em;text-transform:uppercase;color:var(--ink2);padding:4px 6px;text-align:center}
+.cal .rl{padding:6px 8px 6px 0;line-height:1.3}
+.cal .rl small{display:block;color:var(--ink2);font-size:11.5px}
+.cal .c{display:flex;align-items:center;justify-content:center;font:500 12px var(--mono);min-height:44px;border-radius:3px;font-variant-numeric:tabular-nums}
+.h0{color:var(--ink2);background:var(--surface2)}
+.h1{background:color-mix(in srgb,var(--nirv) 14%,var(--surface))}
+.h2{background:color-mix(in srgb,var(--nirv) 28%,var(--surface))}
+.h3{background:color-mix(in srgb,var(--nirv) 46%,var(--surface))}
+.h4{background:color-mix(in srgb,var(--nirv) 68%,var(--surface));color:#fff}
+.h5{background:color-mix(in srgb,var(--nirv) 88%,var(--surface));color:#fff}
+.cal .tot{font:500 12px var(--mono);text-align:center;padding:6px 2px;border-top:1px solid var(--axis)}
+.roles td{white-space:normal;text-align:left;vertical-align:top;min-width:150px}
+.roles td:first-child{font-weight:600;min-width:110px}
+.roles .before{color:var(--ink2)}
+.legendtags{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.legendtags li{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:baseline;font-size:13px}
+.two{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+:root{--bg:#101827;--surface:#192435;--surface2:#202e41;--ink:#edf3fa;--ink2:#a8b8ca;--line:#304058;--axis:#52637b;--nirv:#45b7f0;--today:#f4a261;--cap:#a8b8ca;--goodink:#5dd6a0;--critink:#ff8990;--tint-good:#173e35;--tint-warn:#493b25;--tint-crit:#492b37;--tint-nirv:#203c56;--tint-today:#44302b;color-scheme:dark} .shell{max-width:1600px}.top{padding:12px 0}.top h1{font-size:27px}.card,.rail{border-radius:12px}.nav{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 20px;border-bottom:1px solid var(--line);padding-bottom:12px}.nav button,.action{cursor:pointer;border:1px solid var(--line);border-radius:6px;background:var(--surface2);padding:9px 12px;color:var(--ink)}.nav button.active{background:var(--nirv);color:#101827;font-weight:600}.page{display:grid;gap:16px}.page[hidden]{display:none!important}.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}.tile{background:var(--surface2);border:1px solid var(--line);padding:15px;border-radius:9px}.tile strong{font-size:25px;display:block;color:var(--nirv);margin:5px 0}.tile small{color:var(--ink2)}.flowline{display:flex;gap:10px;flex-wrap:wrap;align-items:center}.flowline button{flex:1;min-width:100px}.card input:not([type=range]),.card textarea{background:var(--surface2);border:1px solid var(--line);border-radius:5px;padding:8px;color:var(--ink)}.card p{max-width:90ch}.step{padding:12px;border-left:3px solid var(--line);margin:6px 0}.step.done{border-color:var(--goodink)}.step.current{border-color:var(--nirv);background:var(--surface2)}.mini{font-size:12px;color:var(--ink2)}.action:hover{border-color:var(--nirv)}.grid.wide{grid-template-columns:1fr}.grid.wide .rail{display:none}.card h2{margin-bottom:7px}.nav button{font-size:13px}.card a{color:var(--nirv)}
+</style>
+
+<div class="shell">
+  <header class="top">
+    <h1>Nirvaan Dispatch Planner</h1>
+    <span class="sub">How many tonnes leave the plant for each depot, and when each distributor gets a truck. VCPL network, 1.2 Mn T a year.</span>
+    <span class="tag">Illustrative depot data</span>
+  </header>
+
+  <div class="grid">
+    <aside class="rail" aria-label="Levers">
+      <div class="ctl">
+        <div class="row"><label class="lab" for="t0">Plan date</label><output id="o_t0"></output></div>
+        <input id="t0" type="range" min="1" max="30" step="1" value="22">
+        <div class="chips" id="t0chips">
+          <button class="chip" data-v="15">Day 15 · mid-month</button>
+          <button class="chip" data-v="22">Day 22 · eve of crush</button>
+          <button class="chip" data-v="26">Day 26 · inside crush</button>
+        </div>
+        <small>The plan covers the next 7 days from this date.</small>
+      </div>
+
+      <div class="ctl">
+        <div class="row"><label class="lab" for="adh">Order-window adherence</label><output id="o_adh"></output></div>
+        <input id="adh" type="range" min="50" max="100" step="1" value="80">
+        <div class="row"><label class="lab" for="mov">Month-end orders that can move earlier</label><output id="o_mov"></output></div>
+        <input id="mov" type="range" min="0" max="60" step="1" value="35">
+        <div id="smoothState"></div>
+        <div class="need" id="need"></div>
+      </div>
+
+      <div class="ctl">
+        <div class="row"><label class="lab" for="cap">Provisional safe dispatch capacity</label><output id="o_cap"></output></div>
+        <input id="cap" type="range" min="3000" max="7000" step="10" value="5290">
+        <small>Derived proxy: 6,000 × 82% / 93% ≈ 5,290 T/day. Not a measured physical limit.</small>
+      </div>
+
+      <div class="ctl">
+        <div class="row"><label class="lab" for="vol">Month volume</label><output id="o_vol"></output></div>
+        <input id="vol" type="range" min="80" max="125" step="1" value="100">
+        <div class="row"><label class="lab" for="saf">Safety cover at depots</label><output id="o_saf"></output></div>
+        <input id="saf" type="range" min="0.5" max="3" step="0.5" value="1">
+      </div>
+
+      <div class="rules">
+        <span class="lab">Dispatch rules in force</span>
+        <span><b>72-hour firm fence.</b> First 3 days are proposed firm quantities. Use the snapshot control to lock the demo plan; exceptions require approval.</span>
+        <span><b>Fixed days.</b> Urban distributors 2×/wk, upcountry 1×/wk. Next-day only for a full truck or an unusually large order (Depot Head).</span>
+        <span><b>Emergency under 24h.</b> Coded reason and cost-versus-service sign-off (Logistics Head).</span>
+      </div>
+      <button class="reset" id="reset" type="button">Reset levers</button>
+    </aside>
+
+    <main class="col">
+      <section class="card head" id="head" aria-live="polite"></section>
+
+      <section class="card">
+        <h2>What changes on the plant floor</h2>
+        <p class="lede">Same month, same demand. Only when tonnes are released and who gets them first is different.</p>
+        <div class="wrap"><table class="score" id="score"></table></div>
+      </section>
+
+      <section class="card">
+        <h2>Monthly requested dispatch load</h2>
+        <p class="lede">Daily plant dispatch load. Today 48% of the month goes out in the last 8 days. The order window moves part of that earlier so the dock stays under capacity.</p>
+        <div class="legend"><span><i style="background:var(--today)"></i>Today</span><span><i style="background:var(--nirv)"></i>Nirvaan</span><span><i class="dash"></i>Dock capacity</span></div>
+        <div class="chart" id="chartA"></div>
+        <p class="note">Lines overlap where both plans load the plant equally. Truck turnaround rises sharply as load approaches dock capacity.</p>
+        <details><summary>Show as table</summary><div class="wrap" id="tblA"></div></details>
+      </section>
+
+      <section class="card">
+        <h2>Seven-day feasible depot releases</h2>
+        <p class="lede">Operational releases after stock, inbound pipeline, two-day lead time, capacity and truck rounding. Unlike the monthly requested-load curve, these are feasible replenishment releases; differences are intentional.</p>
+        <div class="legend"><span><i style="background:var(--today)"></i>Today</span><span><i style="background:var(--nirv)"></i>Nirvaan</span><span><i class="dash"></i>Dock capacity</span></div>
+        <div class="chart" id="chartB"></div>
+        <details><summary>Show as table</summary><div class="wrap" id="tblB"></div></details>
+      </section>
+
+      <section class="card">
+        <div class="bh">
+          <div>
+            <h2>Depot dispatch board</h2>
+            <p class="lede" style="margin:2px 0 0" id="boardLede"></p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;align-items:center">
+            <div class="seg" role="group" aria-label="Plan shown">
+              <button type="button" id="sToday" aria-pressed="false">Today's process</button>
+              <button type="button" id="sNirv" aria-pressed="true">Nirvaan</button>
+            </div>
+            <label class="lab" for="sort" style="display:flex;align-items:center;gap:6px">Sort <select id="sort">
+              <option value="priority">Lowest cover first</option><option value="volume">Largest first</option><option value="id">Depot ID</option></select></label>
+          </div>
+        </div>
+        <div class="wrap"><table id="board"></table></div>
+        <p class="note">Choose a depot to see its distributor schedule below. Depot sizes, opening stock and zones are illustrative; replace them with the Day 1–10 baseline capture.</p>
+      </section>
+
+      <section class="card" id="drill"></section>
+
+      <section class="card">
+        <h2>What each role does differently</h2>
+        <div class="wrap"><table class="roles" id="roles"></table></div>
+      </section>
+
+      <section class="card">
+        <h2>Where each number comes from</h2>
+        <ul class="legendtags" id="prov"></ul>
+      </section>
+    </main>
+  </div>
+</div>
+
+<script>
+/* NIRVAAN dispatch engine. Case facts [F], derived [D], team assumptions [A]. */
+const NV = (function () {
+  // ---- Case facts [F] ----
+  const REF_M = 100000;            // T/month = 1.2 Mn T / 12 [D]
+  const PEAK_FROM = 23;            // last 8 days of a 30-day month [F]
+  const SHARE_PEAK = 0.48;         // [F]
+  const FILL_BASE = 0.93;          // non-peak fill [F]
+  const FILL_PEAK = 0.82;          // peak fill [F]
+  const TAT_BASE = 5.5, TAT_PEAK = 13.0; // hours [F]
+  const DIST_SHARE = 0.95 / 1.2;   // 0.95 of 1.2 Mn T to distributors [F]
+  const FRT_DIST = 150e7 / 0.95e6; // Rs/T, Rs150 Cr / 0.95 Mn T [D]
+  const FRT_MT = 60e7 / 0.25e6;    // Rs/T, Rs60 Cr / 0.25 Mn T [D]
+  const UTIL_TODAY = 0.62, UTIL_NIRV = 0.69; // 62% [F]; 67-71% midpoint [A]
+  // ---- Team assumptions [A] ----
+  const TRUCK = 20;      // T per primary truck
+  const SEC_TRUCK = 10;  // T per secondary truck
+  const LT = 2;          // plant/MW -> depot lead time, days
+  const FENCE_DAYS = 3;  // 72-hour firm fence
+
+  // ---- Derived calibration [D] ----
+  const L0_REF = (1 - SHARE_PEAK) * REF_M / 22;     // non-peak daily load
+  const LP_REF = SHARE_PEAK * REF_M / 8;            // peak daily load
+  const CAP_REF = LP_REF * FILL_PEAK / FILL_BASE;   // dock throughput implied by 82% peak fill
+  const U0 = L0_REF / CAP_REF;
+  const A_TAT = (TAT_PEAK - TAT_BASE) / Math.pow(LP_REF / CAP_REF - U0, 2);
+
+  function rng(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+
+  // ---- Illustrative network: 22 depots [A] ----
+  const WRAW = [9.8, 8.6, 7.9, 7.2, 6.4, 6.1, 5.6, 5.2, 4.8, 4.5, 4.1, 3.9, 3.6, 3.3, 3.0, 2.8, 2.5, 2.3, 2.1, 1.9, 1.6, 1.4];
+  const ZONES = ['North', 'West', 'South', 'East', 'Central'];
+  const DEPOTS = (function () {
+    const r = rng(2026), sum = WRAW.reduce((a, b) => a + b, 0);
+    const d = WRAW.map((w, i) => ({
+      idx: i, id: 'D' + String(i + 1).padStart(2, '0'), zone: ZONES[(i * 2 + (i > 10 ? 1 : 0)) % 5], mw: 'MW-' + (i % 3 + 1),
+      w: w / sum, cover0: 1.8 + r() * 2.7, uShare: 0.35 + r() * 0.35, mt: i < 12 ? 2 : 1
+    }));
+    // distributors: 1,150 by largest remainder
+    const raw = d.map(x => x.w * 1150), fl = raw.map(Math.floor);
+    let left = 1150 - fl.reduce((a, b) => a + b, 0);
+    raw.map((v, i) => [v - fl[i], i]).sort((a, b) => b[0] - a[0]).slice(0, left).forEach(p => fl[p[1]]++);
+    d.forEach((x, i) => { x.nDist = fl[i]; x.nUrban = Math.round(fl[i] * (0.4 + x.uShare * 0.3)); x.nUp = x.nDist - x.nUrban; });
+    return d;
+  })();
+
+  function derive(p) {
+    const smooth = p.adh >= 80;
+    return Object.assign({}, p, { smooth, s: smooth ? p.movable * p.adh / 100 : 0 });
+  }
+  function dayLoad(p, scn, d) {
+    const dd = ((d - 1) % 30) + 1, M = p.M, L0 = (1 - SHARE_PEAK) * M / 22, Lp = SHARE_PEAK * M / 8;
+    if (scn === 'today') return dd >= PEAK_FROM ? Lp : L0;
+    if (dd >= PEAK_FROM) return Lp * (1 - p.s);
+    if (dd >= 9) return L0 + p.s * SHARE_PEAK * M / 14;
+    return L0;
+  }
+  const tat = (load, cap) => TAT_BASE + A_TAT * Math.pow(Math.max(0, load / cap - U0), 2);
+  const fill = (load, cap) => FILL_BASE * Math.min(1, cap / load);
+
+  function monthly(p, scn) {
+    const days = [];
+    let tot = 0, tw = 0, fw = 0, pk = 0, pkT = 0;
+    for (let d = 1; d <= 30; d++) {
+      const l = dayLoad(p, scn, d), t = tat(l, p.cap), f = fill(l, p.cap);
+      days.push({ d, load: l, tat: t, fill: f });
+      tot += l; tw += l * t; fw += l * f; pk = Math.max(pk, l); pkT = Math.max(pkT, t);
+    }
+    return { days, peakLoad: pk, peakTat: pkT, avgTat: tw / tot, fill: fw / tot };
+  }
+  // smallest pull-forward share that brings worst-day TAT to target (null if unreachable)
+  function requiredShift(p, target) {
+    const q = Object.assign({}, p);
+    for (let s = 0; s <= 1.0001; s += 0.005) { q.s = s; if (monthly(q, 'nirvaan').peakTat <= target) return s; }
+    return null;
+  }
+
+  function simulate(p, scn) {
+    const N = DEPOTS.length, K = 7, t0 = p.t0, nirv = scn === 'nirvaan';
+    const D = (i, k) => DEPOTS[i].w * dayLoad(p, scn, t0 + k);
+    const stock = DEPOTS.map(x => x.cover0 * x.w * p.M / 30);
+    const arr = DEPOTS.map(x => { const a = new Array(K + LT + 1).fill(0); a[0] = a[1] = x.w * REF_M / 30; return a; });
+    const disp = DEPOTS.map(() => new Array(K).fill(0));
+    const served = DEPOTS.map(() => new Array(K).fill(0));
+    const dem = DEPOTS.map((x, i) => Array.from({ length: K }, (_, k) => D(i, k)));
+    const minCover = new Array(N).fill(Infinity); const closing = new Array(N).fill(0); const initial = stock.slice();
+    for (let k = 0; k < K; k++) {
+      const ip = [], dbar = [], need = [];
+      for (let i = 0; i < N; i++) {
+        stock[i] += arr[i][k];
+        const s = Math.min(dem[i][k], stock[i]); served[i][k] = s; stock[i] -= s;
+        const nb = (D(i, k + 1) + D(i, k + 2) + D(i, k + 3)) / 3; dbar.push(nb);
+        minCover[i] = Math.min(minCover[i], stock[i] / nb); closing[i]=stock[i]/nb;
+        let pipe = 0; for (let j = k + 1; j < arr[i].length; j++) pipe += arr[i][j];
+        ip.push(stock[i] + pipe);
+        let out;
+        if (nirv) { out = p.safety * nb; for (let j = 1; j <= LT; j++) out += D(i, k + j); }
+        else out = D(i, k) * (LT + p.safety);
+        need.push(Math.max(0, out - ip[i]));
+      }
+      const q = new Array(N).fill(0);
+      if (nirv && p.locked && k<3) { for(let i=0;i<N;i++) q[i]=p.locked[i][k]; } else if (nirv) {
+        let trucks = Math.floor(p.cap / TRUCK);
+        const rem = need.map(n => Math.ceil(n / TRUCK)), al = new Array(N).fill(0);
+        while (trucks > 0) {
+          let b = -1, bc = Infinity;
+          for (let i = 0; i < N; i++) if (rem[i] > 0) { const c = (ip[i] + al[i] * TRUCK) / dbar[i]; if (c < bc) { bc = c; b = i; } }
+          if (b < 0) break; al[b]++; rem[b]--; trucks--;
+        }
+        for (let i = 0; i < N; i++) q[i] = al[i] * TRUCK;
+      } else {
+        const tot = need.reduce((a, b) => a + b, 0), f = tot > 0 ? Math.min(1, p.cap / tot) : 0;
+        for (let i = 0; i < N; i++) q[i] = Math.floor(need[i] * f / TRUCK) * TRUCK;
+      }
+      for (let i = 0; i < N; i++) { disp[i][k] = q[i]; arr[i][k + LT] += q[i]; }
+    }
+    const rows = DEPOTS.map((x, i) => {
+      const demand = dem[i].reduce((a, b) => a + b, 0), sv = served[i].reduce((a, b) => a + b, 0);
+      const firm = disp[i].slice(0, FENCE_DAYS).reduce((a, b) => a + b, 0), ind = disp[i].slice(FENCE_DAYS).reduce((a, b) => a + b, 0);
+      const unmet = demand - sv;
+      return { depot: x, avgDaily: x.w * p.M / 30, cover0: x.cover0, demand, firm, ind, total: firm + ind, trucks: (firm + ind) / TRUCK, firmTrucks: firm / TRUCK,
+        minCover: minCover[i], closing: closing[i], opening: initial[i], inbound: 2*x.w*REF_M/30, daily: disp[i], unmet, status: unmet > 0.005 * demand ? 'short' : (minCover[i] < p.safety ? 'watch' : 'ok') };
+    });
+    const byDay = Array.from({ length: K }, (_, k) => disp.reduce((a, r) => a + r[k], 0));
+    const demandDay = Array.from({ length: K }, (_, k) => dem.reduce((a, r) => a + r[k], 0));
+    const servedDay = Array.from({ length: K }, (_, k) => served.reduce((a, r) => a + r[k], 0));
+    const totDem = demandDay.reduce((a, b) => a + b, 0), totUnmet = totDem - servedDay.reduce((a, b) => a + b, 0);
+    return { rows, byDay, demandDay, servedDay, served, dem, totDem, totUnmet, windowFill: FILL_BASE * (1 - totUnmet / totDem),
+      total: byDay.reduce((a, b) => a + b, 0), firm: rows.reduce((a, r) => a + r.firm, 0), trucks: byDay.reduce((a, b) => a + b, 0) / TRUCK,
+      shortDepots: rows.filter(r => r.status === 'short').length };
+  }
+
+  // Depot -> distributor layer for one depot
+  const DOW = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  function distLayer(p, scn, sim, i) {
+    const dep = DEPOTS[i], t0 = p.t0, nirv = scn === 'nirvaan';
+    const days = Array.from({ length: 7 }, (_, k) => { const d = t0 + k, dd = ((d - 1) % 30) + 1; return { k, dd, wd: (d - 1) % 7, label: 'Day ' + dd, dow: DOW[(d - 1) % 7], served: sim.served[i][k], dem: sim.dem[i][k] }; });
+    const V = days.reduce((a, x) => a + x.served, 0), Vd = V * DIST_SHARE, Vm = V - Vd;
+    const Vu = Vd * dep.uShare, Vc = Vd - Vu;
+    const rowsDef = nirv ? [
+      { key: 'Urban group A', note: '2×/wk · Mon, Thu', n: Math.ceil(dep.nUrban / 2), t: wd => (wd === 0 || wd === 3) ? Vu / 4 : 0 },
+      { key: 'Urban group B', note: '2×/wk · Tue, Fri', n: Math.floor(dep.nUrban / 2), t: wd => (wd === 1 || wd === 4) ? Vu / 4 : 0 },
+      { key: 'Upcountry routes', note: '1×/wk · one route group per day', n: dep.nUp, t: wd => wd <= 5 ? Vc / 6 : 0 },
+      { key: 'MT / e-com DCs', note: dep.mt + ' DCs · booked slots', n: dep.mt, t: wd => wd <= 5 ? Vm / 6 : 0 }
+    ] : [
+      { key: 'Urban distributors', note: 'any day, same-morning booking', n: dep.nUrban, t: wd => wd <= 5 ? Vu / 6 : 0 },
+      { key: 'Upcountry distributors', note: 'any day, same-morning booking', n: dep.nUp, t: wd => wd <= 5 ? Vc / 6 : 0 },
+      { key: 'MT / e-com DCs', note: dep.mt + ' DCs', n: dep.mt, t: wd => wd <= 5 ? Vm / 6 : 0 }
+    ];
+    const grid = rowsDef.map(r => Object.assign({}, r, { cells: days.map(d => r.t(d.wd)) }));
+    const util = nirv ? UTIL_NIRV : UTIL_TODAY;
+    const trips = V / (SEC_TRUCK * util);
+    const freight = Vd * FRT_DIST + Vm * FRT_MT;
+    // sample distributors (illustrative)
+    const r = rng(7000 + i), sample = [];
+    const mk = (type, n, per, grp) => {
+      for (let j = 0; j < n; j++) {
+        const f = 0.45 + r() * 1.35, req = per * f;
+        let day = null;
+        if (nirv) { const wds = type === 'Urban' ? (grp === 'A' ? [0, 3] : [1, 4]) : [j % 6]; day = days.find(d => wds.indexOf(d.wd) >= 0); }
+        sample.push({ id: dep.id + '-' + (type === 'Urban' ? 'U' : 'C') + String(j + 1 + (grp === 'B' ? 20 : 0)).padStart(2, '0'), type, grp,
+          days: nirv ? (type === 'Urban' ? (grp === 'A' ? 'Mon · Thu' : 'Tue · Fri') : DOW[j % 6]) : 'Any day', req, day });
+      }
+    };
+    const perU = dep.nUrban > 0 ? Vu / (2 * dep.nUrban) : 0, perC = dep.nUp > 0 ? Vc / dep.nUp : 0;
+    mk('Urban', 3, perU, 'A'); mk('Urban', 2, perU, 'B'); mk('Upcountry', 3, perC, '');
+    sample.forEach(s => { const sh = s.day ? (s.day.dem > 0 ? s.day.served / s.day.dem : 1) : 1; s.alloc = s.req * Math.min(1, sh); s.full = s.req >= SEC_TRUCK * 2; });
+    return { dep, days, V, Vd, Vm, Vu, Vc, grid, trips, freight, util, sample };
+  }
+
+  return { DEPOTS, derive, dayLoad, monthly, simulate, distLayer, requiredShift, tat, fill, DOW,
+    K: { REF_M, TRUCK, SEC_TRUCK, LT, FENCE_DAYS, CAP_REF, L0_REF, LP_REF, UTIL_TODAY, UTIL_NIRV, FRT_DIST, FRT_MT, DIST_SHARE, FILL_BASE, FILL_PEAK, TAT_BASE, TAT_PEAK, A_TAT, U0 } };
+})();
+
+
+</script>
+<script>
+(function(){
+  var $=function(s){return document.querySelector(s)};
+  var fmt=function(n){return Math.round(n).toLocaleString('en-IN')};
+  var f1=function(n){return n.toFixed(1)};
+  var K=NV.K, TRUCK=K.TRUCK;
+  var DEF={scn:'nirvaan',t0:22,adh:80,mov:35,cap:Math.round(K.CAP_REF/10)*10,vol:100,saf:1,sort:'priority',sel:0};
+  var S=JSON.parse(JSON.stringify(DEF));
+  var R={}; var locked=null; var audit=[];
+
+  function compute(){
+    var p=NV.derive({M:K.REF_M*S.vol/100,t0:S.t0,cap:S.cap,safety:S.saf,adh:S.adh,movable:S.mov/100});
+    if(locked && locked.date===S.t0) p.locked=locked.rows; R.p=p; R.mT=NV.monthly(p,'today'); R.mN=NV.monthly(p,'nirvaan');
+    R.sT=NV.simulate(p,'today'); R.sN=NV.simulate(p,'nirvaan');
+    R.need=NV.requiredShift(p,7.5);
+    R.cur=S.scn==='nirvaan'?R.sN:R.sT;
+  }
+
+  /* ---------- levers ---------- */
+  function renderLevers(){
+    $('#o_t0').textContent='Day '+S.t0+' · '+(S.t0>=23?'in crush':(23-S.t0)+' d to crush');
+    $('#o_adh').textContent=S.adh+'%';
+    $('#o_mov').textContent=S.mov+'%';
+    $('#o_cap').textContent=fmt(S.cap)+' T/day';
+    $('#o_vol').textContent=S.vol+'% · '+fmt(K.REF_M*S.vol/100)+' T';
+    $('#o_saf').textContent=S.saf+' d';
+    var p=R.p;
+    $('#smoothState').innerHTML=p.smooth
+      ?'<span class="pill '+(R.mN.peakTat<=7.5?'good':'warn')+'">'+(R.mN.peakTat<=7.5?'Target met':'Near target · '+(R.need===null?'unreachable':fmt(Math.max(0,R.need-p.s)*.48*p.M)+' T additional shift required'))+'</span>'
+      :'<span class="pill crit"><span aria-hidden="true">✕</span> Kill-switch: SMOOTH paused below 80% adherence</span>';
+    var need=R.need===null?'not reachable at this dock capacity and volume':'<b>'+f1(R.need*100)+'%</b> of month-end volume';
+    $('#need').innerHTML='<span class="lab">What it takes</span><span>Peak-day turnaround of 7.5 h or less needs '+need+' to move earlier.</span><span>This setting moves <b>'+f1(p.s*100)+'%</b> ('+fmt(p.s*0.48*p.M)+' T) and gives <b>'+f1(R.mN.peakTat)+' h</b>.</span>';
+    $('#t0').value=S.t0;
+    Array.prototype.forEach.call(document.querySelectorAll('#t0chips .chip'),function(b){b.setAttribute('aria-pressed',String(+b.dataset.v===S.t0))});
+  }
+
+  /* ---------- headline ---------- */
+  function renderHead(){
+    var n=R.sN,t=R.sT,p=R.p;
+    var a='Day '+S.t0+': release <span class="n">'+fmt(n.total)+' T</span> to 22 depots over the next 7 days';
+    var b='<b>'+fmt(n.firm)+' T ('+fmt(n.firm/TRUCK)+' trucks)</b> of it is designated firm in this scenario (not a live commitment). The other '+fmt(n.total-n.firm)+' T is re-planned each morning inside the dock limit of '+fmt(S.cap)+' T a day. ';
+    b+=n.totUnmet<1?'No simulated demand is unserved; '+n.rows.filter(r=>r.minCover<p.safety).length+' depots breach safety cover. ':'<b>'+fmt(n.totUnmet)+' T</b> of depot demand is still unserved. ';
+    if(t.totUnmet>=1) b+='Today\'s same-morning process would leave <b>'+fmt(t.totUnmet)+' T</b> unserved and put <b>'+t.shortDepots+' of 22</b> depots short.';
+    else b+='Today\'s process also copes in this window. Move the plan date into the last 8 days or lower dock capacity to see where it breaks.';
+    var c=p.smooth?'':'<p><span class="pill crit"><span aria-hidden="true">✕</span> SMOOTH is paused</span> &nbsp;Month-end load stays at '+fmt(R.mN.peakLoad)+' T a day. The 72-hour fence and lowest-cover-first release still run, which is why the core fixes do not depend on distributors.</p>';
+    $('#head').innerHTML='<h2>'+a+'</h2><p>'+b+'</p>'+c;
+  }
+
+  /* ---------- scorecard ---------- */
+  function dchip(a,b,lowerBetter,unit,dp){
+    var d=b-a; if(Math.abs(d)<(dp?0.05:0.5)) return '<span class="delta flat">no change</span>';
+    var good=lowerBetter?d<0:d>0, sign=d>0?'+':'−';
+    var v=Math.abs(d); var txt=dp?v.toFixed(dp):fmt(v);
+    return '<span class="delta '+(good?'good':'bad')+'"><span aria-hidden="true">'+(good?'▼':'▲')+(lowerBetter?'':'')+'</span>'+sign+txt+(unit||'')+'</span>';
+  }
+  function renderScore(){
+    var mT=R.mT,mN=R.mN,sT=R.sT,sN=R.sN;
+    var rows=[
+      ['Peak-day plant load','T per day',fmt(mT.peakLoad),fmt(mN.peakLoad),dchip(mT.peakLoad,mN.peakLoad,true,'')],
+      ['Peak-day truck turnaround','Case: 13.0 h at peak, 5.5 h otherwise. Pilot target 7.5 h or less.',f1(mT.peakTat)+' h',f1(mN.peakTat)+' h',dchip(mT.peakTat,mN.peakTat,true,' h',1)],
+      ['Average plant turnaround','Case: trucks average about 9 h.',f1(mT.avgTat)+' h',f1(mN.avgTat)+' h',dchip(mT.avgTat,mN.avgTat,true,' h',1)],
+      ['Modelled monthly fill proxy','Load-based estimate, not measured fill. Month-9 target 93%.',f1(mT.fill*100)+'%',f1(mN.fill*100)+'%',dchip(mT.fill*100,mN.fill*100,false,' pts',1)],
+      ['Depot demand unserved in this window','T over 7 days',fmt(sT.totUnmet),fmt(sN.totUnmet),dchip(sT.totUnmet,sN.totUnmet,true,' T')],
+      ['Depots running short in this window','Of 22',String(sT.shortDepots),String(sN.shortDepots),dchip(sT.shortDepots,sN.shortDepots,true,'')],
+      ['Secondary truck utilisation','Case: 62% today. 67–71% in the base case.',Math.round(K.UTIL_TODAY*100)+'%',Math.round(K.UTIL_NIRV*100)+'%',dchip(K.UTIL_TODAY*100,K.UTIL_NIRV*100,false,' pts')],
+      ['Trips under 24 h (spot)','Case: 34% today. Plan target 15% or less.','34%','≤15%','<span class="delta flat">target only</span>']
+    ];
+    var h='<thead><tr><th>Measure</th><th><span class="dot" style="background:var(--today)"></span>Today</th><th><span class="dot" style="background:var(--nirv)"></span>Nirvaan</th><th>Change</th></tr></thead><tbody>';
+    rows.forEach(function(r){h+='<tr><td>'+r[0]+'<span class="sub2">'+r[1]+'</span></td><td class="num">'+r[2]+'</td><td class="num">'+r[3]+'</td><td>'+r[4]+'</td></tr>'});
+    $('#score').innerHTML=h+'</tbody>';
+  }
+
+  /* ---------- charts ---------- */
+  function niceMax(v){var s=[1000,2000,2500,5000],st=1000;for(var i=0;i<s.length;i++){if(v/s[i]<=7){st=s[i];break}}return {max:Math.ceil(v/st)*st,step:st}}
+  function tipAt(host,html,x,y){
+    var t=host.querySelector('.tip'); if(!t) return; t.innerHTML=html; t.hidden=false;
+    var w=host.clientWidth,tw=t.offsetWidth; var left=x+14; if(left+tw>w) left=x-tw-14; if(left<0) left=0;
+    t.style.left=left+'px'; t.style.top=Math.max(0,y-10)+'px';
+  }
+  function hideTip(host){var t=host.querySelector('.tip'); if(t) t.hidden=true}
+  function pt(host,e){var r=host.getBoundingClientRect();return {x:e.clientX-r.left,y:e.clientY-r.top}}
+
+  function chartA(){
+    var host=$('#chartA'),W=Math.max(300,host.clientWidth),H=300,m={l:48,r:10,t:22,b:40},iw=W-m.l-m.r,ih=H-m.t-m.b,bw=iw/30;
+    var ymaxRaw=Math.max(R.mT.peakLoad,R.mN.peakLoad,S.cap)*1.1, sc=niceMax(ymaxRaw), ymax=sc.max;
+    var x=function(d){return m.l+(d-1)*bw}, y=function(v){return m.t+ih-(v/ymax)*ih};
+    var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Daily plant dispatch load for Today and Nirvaan against dock capacity">';
+    for(var v=0;v<=ymax;v+=sc.step){s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(m.l-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+(v/1000)+'k</text>'}
+    // crush band
+    s+='<rect x="'+x(23)+'" y="'+m.t+'" width="'+(8*bw)+'" height="'+ih+'" fill="var(--tint-today)" opacity=".7"/><text x="'+(x(23)+4*bw)+'" y="'+(m.t-8)+'" text-anchor="middle">Month-end crush · days 23–30</text>';
+    // plan window
+    var t0=S.t0,e=t0+6; function band(a,b){return '<rect x="'+x(a)+'" y="'+m.t+'" width="'+((b-a+1)*bw)+'" height="'+ih+'" fill="none" stroke="var(--nirv)" stroke-width="1.5" stroke-dasharray="4 3" rx="2"/>'}
+    if(e<=30) s+=band(t0,e); else {s+=band(t0,30)+band(1,e-30)}
+    s+='<text x="'+(x(t0)+1)+'" y="'+(m.t+ih+27)+'" fill="var(--nirv)" style="fill:var(--nirv)" font-weight="500">▲ 7-day plan</text>';
+    // cap
+    s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y(S.cap)+'" y2="'+y(S.cap)+'" stroke="var(--cap)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="'+(m.l+4)+'" y="'+(y(S.cap)-5)+'">Dock capacity '+fmt(S.cap)+'</text>';
+    function pth(md){var d='M'+x(1)+' '+y(md.days[0].load);md.days.forEach(function(r,i){if(i>0)d+='V'+y(r.load);d+='H'+x(r.d+1)});return d}
+    s+='<path d="'+pth(R.mT)+'" fill="none" stroke="var(--today)" stroke-width="2.5" stroke-linejoin="round"/>';
+    s+='<path d="'+pth(R.mN)+'" fill="none" stroke="var(--nirv)" stroke-width="2.5" stroke-linejoin="round"/>';
+    // direct labels
+    var yt=y(R.mT.peakLoad),yn=y(R.mN.peakLoad);
+    s+='<text class="big" x="'+(x(23)+4*bw)+'" y="'+(yt-7)+'" text-anchor="middle">Today '+fmt(R.mT.peakLoad)+' T/day</text>';
+    var below=Math.abs(yn-y(S.cap))<20 && yn<y(S.cap);
+    s+='<text class="big" x="'+(x(23)+4*bw)+'" y="'+(below?yn+16:yn-7)+'" text-anchor="middle" style="fill:var(--nirv)">Nirvaan '+fmt(R.mN.peakLoad)+' T/day</text>';
+    // x ticks
+    [1,5,10,15,20,25,30].forEach(function(d){s+='<text x="'+(x(d)+bw/2)+'" y="'+(m.t+ih+14)+'" text-anchor="middle">'+d+'</text>'});
+    s+='<line id="gA" x1="0" x2="0" y1="'+m.t+'" y2="'+(m.t+ih)+'" stroke="var(--ink2)" stroke-width="1" visibility="hidden"/>';
+    s+='<rect id="ovA" x="'+m.l+'" y="'+m.t+'" width="'+iw+'" height="'+ih+'" fill="transparent" style="cursor:crosshair"/></svg><div class="tip" hidden></div>';
+    host.innerHTML=s;
+    var ov=host.querySelector('#ovA'),g=host.querySelector('#gA');
+    function mv(e){var q=pt(host,e),d=Math.min(30,Math.max(1,Math.floor((q.x-m.l)/bw)+1));
+      g.setAttribute('x1',x(d)+bw/2);g.setAttribute('x2',x(d)+bw/2);g.setAttribute('visibility','visible');
+      var a=R.mT.days[d-1],b=R.mN.days[d-1];
+      tipAt(host,'<b>Day '+d+'</b>'+(d>=23?' · crush':'')+'<div class="r"><span style="color:var(--today)">Today</span><span>'+fmt(a.load)+' T · '+f1(a.tat)+' h · fill '+Math.round(a.fill*100)+'%</span></div><div class="r"><span style="color:var(--nirv)">Nirvaan</span><span>'+fmt(b.load)+' T · '+f1(b.tat)+' h · fill '+Math.round(b.fill*100)+'%</span></div>',q.x,q.y)}
+    ov.addEventListener('pointermove',mv);ov.addEventListener('pointerdown',mv);
+    ov.addEventListener('pointerleave',function(){g.setAttribute('visibility','hidden');hideTip(host)});
+    var tb='<table><thead><tr><th>Day</th><th>Today T</th><th>Today TAT h</th><th>Nirvaan T</th><th>Nirvaan TAT h</th></tr></thead><tbody>';
+    for(var i=0;i<30;i++){tb+='<tr><td>'+(i+1)+'</td><td class="num">'+fmt(R.mT.days[i].load)+'</td><td class="num">'+f1(R.mT.days[i].tat)+'</td><td class="num">'+fmt(R.mN.days[i].load)+'</td><td class="num">'+f1(R.mN.days[i].tat)+'</td></tr>'}
+    $('#tblA').innerHTML=tb+'</tbody></table>';
+  }
+
+  function dayLabels(){var out=[];for(var k=0;k<7;k++){var d=S.t0+k,dd=((d-1)%30)+1;out.push({k:k,dd:dd,dow:NV.DOW[(d-1)%7]})}return out}
+  function chartB(){
+    var host=$('#chartB'),W=Math.max(300,host.clientWidth),H=290,m={l:48,r:10,t:24,b:44},iw=W-m.l-m.r,ih=H-m.t-m.b,gw=iw/7;
+    var T=R.sT.byDay,N=R.sN.byDay,L=dayLabels();
+    var sc=niceMax(Math.max(S.cap,Math.max.apply(null,T),Math.max.apply(null,N))*1.12),ymax=sc.max;
+    var y=function(v){return m.t+ih-(v/ymax)*ih};
+    var bwid=Math.max(8,Math.min(30,gw/2-6));
+    var s='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Tonnes released from the plant per day for Today and Nirvaan">';
+    for(var v=0;v<=ymax;v+=sc.step){s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y(v)+'" y2="'+y(v)+'" stroke="var(--line)"/><text x="'+(m.l-6)+'" y="'+(y(v)+4)+'" text-anchor="end">'+(v/1000)+'k</text>'}
+    s+='<rect x="'+m.l+'" y="'+m.t+'" width="'+(3*gw)+'" height="'+ih+'" fill="var(--tint-nirv)" opacity=".8"/><text x="'+(m.l+1.5*gw)+'" y="'+(m.t-8)+'" text-anchor="middle">72-hour firm fence</text>';
+    function bar(cx,w,v,col){var h=Math.max(0,m.t+ih-y(v)),r=Math.min(4,w/2,h);if(h<=0)return '';var top=y(v);
+      return '<path d="M'+(cx-w/2)+' '+(m.t+ih)+'V'+(top+r)+'Q'+(cx-w/2)+' '+top+' '+(cx-w/2+r)+' '+top+'H'+(cx+w/2-r)+'Q'+(cx+w/2)+' '+top+' '+(cx+w/2)+' '+(top+r)+'V'+(m.t+ih)+'Z" fill="'+col+'"/>'}
+    for(var k=0;k<7;k++){var cx=m.l+gw*k+gw/2;
+      s+=bar(cx-bwid/2-1,bwid,T[k],'var(--today)')+bar(cx+bwid/2+1,bwid,N[k],'var(--nirv)');
+      s+='<text x="'+cx+'" y="'+(m.t+ih+14)+'" text-anchor="middle" class="big">'+(gw>58?'Day '+L[k].dd:L[k].dd)+'</text><text x="'+cx+'" y="'+(m.t+ih+28)+'" text-anchor="middle">'+L[k].dow+'</text>'}
+    s+='<line x1="'+m.l+'" x2="'+(W-m.r)+'" y1="'+y(S.cap)+'" y2="'+y(S.cap)+'" stroke="var(--cap)" stroke-width="1.5" stroke-dasharray="6 4"/><text x="'+(W-m.r)+'" y="'+(y(S.cap)-5)+'" text-anchor="end">Dock capacity '+fmt(S.cap)+'</text>';
+    var im=N.indexOf(Math.max.apply(null,N)),it=T.indexOf(Math.max.apply(null,T));
+    if(Math.max.apply(null,N)>0) s+='<text class="big" x="'+(m.l+gw*im+gw/2+bwid/2+1)+'" y="'+(y(N[im])-5)+'" text-anchor="middle" style="fill:var(--nirv)">'+fmt(N[im])+'</text>';
+    if(Math.max.apply(null,T)>0) s+='<text class="big" x="'+(m.l+gw*it+gw/2-bwid/2-1)+'" y="'+(y(T[it])-5)+'" text-anchor="middle" style="fill:var(--today)">'+fmt(T[it])+'</text>';
+    s+='<rect id="ovB" x="'+m.l+'" y="'+m.t+'" width="'+iw+'" height="'+ih+'" fill="transparent"/></svg><div class="tip" hidden></div>';
+    host.innerHTML=s;
+    var ov=host.querySelector('#ovB');
+    function mv(e){var q=pt(host,e),k=Math.min(6,Math.max(0,Math.floor((q.x-m.l)/gw)));
+      tipAt(host,'<b>Day '+L[k].dd+' · '+L[k].dow+'</b>'+(k<3?' · inside fence':'')+'<div class="r"><span style="color:var(--today)">Today</span><span>'+fmt(T[k])+' T · '+fmt(T[k]/TRUCK)+' trucks</span></div><div class="r"><span style="color:var(--nirv)">Nirvaan</span><span>'+fmt(N[k])+' T · '+fmt(N[k]/TRUCK)+' trucks</span></div>',q.x,q.y)}
+    ov.addEventListener('pointermove',mv);ov.addEventListener('pointerdown',mv);ov.addEventListener('pointerleave',function(){hideTip(host)});
+    var tb='<table><thead><tr><th>Day</th><th>Today T</th><th>Nirvaan T</th><th>Nirvaan trucks</th></tr></thead><tbody>';
+    for(var i=0;i<7;i++){tb+='<tr><td>Day '+L[i].dd+' '+L[i].dow+'</td><td class="num">'+fmt(T[i])+'</td><td class="num">'+fmt(N[i])+'</td><td class="num">'+fmt(N[i]/TRUCK)+'</td></tr>'}
+    $('#tblB').innerHTML=tb+'</tbody></table>';
+  }
+
+  /* ---------- board ---------- */
+  var STATUS={short:['✕','Short'],watch:['!','Watch'],ok:['✓','Covered']};
+  function renderBoard(){
+    var sim=R.cur,nirv=S.scn==='nirvaan';
+    $('#sToday').setAttribute('aria-pressed',String(!nirv));$('#sNirv').setAttribute('aria-pressed',String(nirv));
+    $('#boardLede').textContent=nirv
+      ?'Release quantities from the plant and mother warehouses, Day '+S.t0+' to '+(((S.t0+6-1)%30)+1)+'. Depots with the lowest cover are filled first, in whole 20 T trucks, inside dock capacity.'
+      :'What the current process delivers: each depot books the same morning from today\'s demand, with no look-ahead. The plant splits capacity pro rata.';
+    var rows=sim.rows.slice();
+    if(S.sort==='priority') rows.sort(function(a,b){return a.cover0-b.cover0});
+    else if(S.sort==='volume') rows.sort(function(a,b){return b.demand-a.demand});
+    else rows.sort(function(a,b){return a.depot.idx-b.depot.idx});
+    var mx=Math.max.apply(null,rows.map(function(r){return r.firm}))||1;
+    var h='<thead><tr><th>Depot</th><th>Avg daily demand (T)</th><th>Opening cover (d)</th><th>7-day demand (T)</th><th>'+(nirv?'Locked 72 h (T)':'Sent D+0–2 (T)')+'</th><th>'+(nirv?'Indicative D+3–6 (T)':'Sent D+3–6 (T)')+'</th><th>Trucks, 7 days</th><th>Lowest cover (d)</th><th>Unserved (T)</th><th>Status</th></tr></thead><tbody>';
+    var tot={a:0,d:0,f:0,i:0,t:0,u:0};
+    rows.forEach(function(r,ix){var d=r.depot,st=STATUS[r.status];
+      tot.a+=r.avgDaily;tot.d+=r.demand;tot.f+=r.firm;tot.i+=r.ind;tot.t+=r.trucks;tot.u+=r.unmet;
+      h+='<tr data-i="'+d.idx+'" class="'+(d.idx===S.sel?'sel':'')+'"><td><button type="button" class="dep" data-i="'+d.idx+'">'+d.id+'</button><span class="zone">'+d.zone+' · '+d.mw+'</span></td>'
+        +'<td class="num">'+fmt(r.avgDaily)+'</td><td class="num">'+f1(r.cover0)+'</td><td class="num">'+fmt(r.demand)+'</td>'
+        +'<td class="num">'+fmt(r.firm)+'<span class="bar" style="width:'+Math.round(r.firm/mx*70)+'px"></span></td><td class="num">'+fmt(r.ind)+'</td><td class="num">'+fmt(r.trucks)+'</td>'
+        +'<td class="num">'+f1(Math.max(0,r.minCover))+'</td><td class="num" style="'+(r.unmet>0.5?'color:var(--critink)':'')+'">'+fmt(r.unmet)+'</td>'
+        +'<td><span class="stat '+r.status+'"><span class="g" aria-hidden="true">'+st[0]+'</span>'+st[1]+'</span></td></tr>'});
+    h+='</tbody><tfoot><tr><td>All 22 depots</td><td class="num">'+fmt(tot.a)+'</td><td></td><td class="num">'+fmt(tot.d)+'</td><td class="num">'+fmt(tot.f)+'</td><td class="num">'+fmt(tot.i)+'</td><td class="num">'+fmt(tot.t)+'</td><td></td><td class="num">'+fmt(tot.u)+'</td><td></td></tr></tfoot>';
+    $('#board').innerHTML=h;
+  }
+
+  /* ---------- depot drill-down ---------- */
+  function renderDrill(){
+    var nirv=S.scn==='nirvaan',sim=R.cur,L=NV.distLayer(R.p,S.scn,sim,S.sel),dep=L.dep;
+    var opts=NV.DEPOTS.map(function(d){return '<option value="'+d.idx+'"'+(d.idx===S.sel?' selected':'')+'>'+d.id+' · '+d.zone+'</option>'}).join('');
+    var mx=0;L.grid.forEach(function(r){r.cells.forEach(function(c){mx=Math.max(mx,c)})});
+    var h='<div class="bh"><div><h2>Distributor schedule · '+dep.id+' ('+dep.zone+')</h2><p class="lede" style="margin:2px 0 0">'+(nirv?'Fixed delivery days group depot volume into planned delivery windows; secondary trips are estimates.':'Every distributor books the morning it needs stock, so trucks leave part-filled on any day.')+'</p></div><label class="lab" for="depSel" style="display:flex;align-items:center;gap:6px">Depot <select id="depSel">'+opts+'</select></label></div>';
+    h+='<div class="kv"><div><span class="lab">Distributors</span><span class="v">'+dep.nDist+'</span></div><div><span class="lab">Urban · upcountry</span><span class="v">'+dep.nUrban+' · '+dep.nUp+'</span></div><div><span class="lab">MT / e-com DCs</span><span class="v">'+dep.mt+'</span></div><div><span class="lab">Delivered, 7 days</span><span class="v">'+fmt(L.V)+' T</span></div><div><span class="lab">Secondary trips</span><span class="v">'+fmt(L.trips)+'</span></div><div><span class="lab">Freight at case rates</span><span class="v">₹'+f1(L.freight/1e5)+' L</span></div></div>';
+    h+='<div class="wrap"><div class="cal" role="table" aria-label="Tonnes per day by customer segment"><div class="hd"></div>';
+    L.days.forEach(function(d){h+='<div class="hd">'+d.dow+'<br>Day '+d.dd+'</div>'});
+    L.grid.forEach(function(r){
+      h+='<div class="rl"><b>'+r.key+'</b><small>'+r.n+' · '+r.note+'</small></div>';
+      r.cells.forEach(function(c){var b=c<=0?0:Math.min(5,Math.max(1,Math.ceil(c/(mx||1)*5)));h+='<div class="c h'+b+'">'+(c>0?fmt(c)+' T':'–')+'</div>'});
+    });
+    h+='<div class="rl"><b>Day total</b></div>';
+    L.days.forEach(function(d,i){var s=0;L.grid.forEach(function(r){s+=r.cells[i]});h+='<div class="tot">'+(s>0?fmt(s)+' T':'–')+'</div>'});
+    h+='</div></div>';
+    if(nirv){
+      h+='<h3 style="font-size:14px;margin:18px 0 6px">Sample load sheet</h3><p class="note" style="margin:0 0 8px">Eight of '+dep.nDist+' distributors. Asked quantity is their usual drop; release is what the depot can supply that day.</p><div class="wrap"><table><thead><tr><th>Distributor</th><th>Type</th><th>Fixed day</th><th>Asked (T)</th><th>Release (T)</th><th>Truck load</th><th>Rule applied</th></tr></thead><tbody>';
+      L.sample.forEach(function(s){var short=s.alloc<s.req-0.05;
+        h+='<tr><td class="mono">'+s.id+'</td><td>'+s.type+'</td><td>'+s.days+'</td><td class="num">'+f1(s.req)+'</td><td class="num">'+f1(s.alloc)+(short?' <span class="stat short"><span aria-hidden="true">!</span>part</span>':'')+'</td><td class="num">'+f1(s.alloc/K.SEC_TRUCK)+' trucks</td><td style="text-align:left;white-space:normal">'+(s.full?'Large order (2+ trucks): next-day allowed with Depot Head approval':'Waits for fixed day')+'</td></tr>'});
+      h+='</tbody></table></div>';
+    } else {
+      h+='<p class="note">Trips use the case\'s 62% utilisation of a 10 T truck. About 34% of trips are under 24 h and about 11% of volume moves depot to depot to cover shortfalls.</p>';
+    }
+    $('#drill').innerHTML=h;
+    $('#depSel').addEventListener('change',function(e){S.sel=+e.target.value;renderBoard();renderDrill();renderDepotExtra()});
+  }
+
+  /* ---------- roles & provenance ---------- */
+  function renderRoles(){
+    var n=R.sN,p=R.p,tr=function(v){return fmt(v/TRUCK)};
+    var rows=[
+      ['Yard lead','Unannounced truck queues. Peak day: '+tr(R.mT.peakLoad)+' trucks at the gate.','Hourly ETA slots. Peak day drops to '+tr(R.mN.peakLoad)+' trucks, turnaround '+f1(R.mT.peakTat)+' h to '+f1(R.mN.peakTat)+' h.','Slots kept, turnaround ≤7.5 h'],
+      ['Logistics planner','Phone and WhatsApp requests, re-planned 11 times a month.',fmt(n.firm)+' T ('+tr(n.firm)+' trucks) locked for 72 hours. Changes need a coded reason.','Plan adherence, spot trips ≤15%'],
+      ['Depot manager','Same-morning spot booking.','Fixed days: urban 2×/wk, upcountry 1×/wk. System checks slot and load fit.','Full trucks, cover days above '+f1(S.saf)],
+      ['LSP driver','Paper POD, lost or late.','Phone ePOD captures quantity, time and GPS. Shortages flagged live.','100% ePOD by month 9'],
+      ['Sales','Last-day closing rush.',p.smooth?'Order window moves '+f1(p.s*100)+'% of month-end volume ('+fmt(p.s*0.48*p.M)+' T) earlier.':'Order window paused: adherence is under 80%. Core fixes continue.','Adherence ≥80%']
+    ];
+    var h='<thead><tr><th>Role</th><th>Before</th><th>With Nirvaan, at these settings</th><th>Watch</th></tr></thead><tbody>';
+    rows.forEach(function(r){h+='<tr><td>'+r[0]+'</td><td class="before">'+r[1]+'</td><td>'+r[2]+'</td><td>'+r[3]+'</td></tr>'});
+    $('#roles').innerHTML=h+'</tbody>';
+  }
+  function renderProv(){
+    var items=[
+      ['F','Case fact','1.2 Mn T a year; 22 depots; 1,150 distributors and 34 MT/e-com DCs; 48% of volume in the last 8 days; fill 82% peak and 93% non-peak; turnaround 13.0 h and 5.5 h; 62% truck utilisation; 34% of trips under 24 h; ₹150 Cr and ₹60 Cr secondary freight.'],
+      ['D','Derived','Dock throughput of about '+fmt(K.CAP_REF)+' T/day is the capacity at which a 6,000 T peak day gives 82% fill. Turnaround rises with the square of load above the non-peak level, fitted to the two case points. Freight rates of about ₹'+fmt(K.FRT_DIST)+'/T (distributors) and ₹'+fmt(K.FRT_MT)+'/T (MT/e-com) come from the case freight spend divided by tonnes.'],
+      ['A','Team assumption','20 T primary and 10 T secondary trucks; 2-day plant to depot lead time; 69% utilisation under Nirvaan (middle of 67–71%); pulled-forward volume spread over days 9–22; urban and upcountry mix, depot sizes, opening stock and zones are illustrative. The share of month-end orders that can move earlier is the key unproven input; the pilot difference-in-differences measures it.'],
+      ['!','Not modelled','Hourly ETA slots, ePOD and fast-pay effects on turnaround; forecast error beyond the 72-hour fence; depot-to-depot transfers. Turnaround here comes only from volume smoothing and dock load.']
+    ];
+    $('#prov').innerHTML=items.map(function(i){return '<li><span class="tag">'+i[0]+' · '+i[1]+'</span><span>'+i[2]+'</span></li>'}).join('');
+  }
+
+  /* ---------- wiring ---------- */
+  function all(){compute();renderLevers();renderHead();renderScore();chartA();chartB();renderBoard();renderDrill();renderRoles();renderExtra()}
+  function bind(id,key,conv){$(id).addEventListener('input',function(e){S[key]=conv(e.target.value);all()})}
+  bind('#t0','t0',Number);bind('#adh','adh',Number);bind('#mov','mov',Number);bind('#cap','cap',Number);bind('#vol','vol',Number);bind('#saf','saf',Number);
+  document.querySelectorAll('#t0chips .chip').forEach(function(b){b.addEventListener('click',function(){S.t0=+b.dataset.v;all()})});
+  $('#sToday').addEventListener('click',function(){S.scn='today';compute();renderBoard();renderDrill();renderDepotExtra()});
+  $('#sNirv').addEventListener('click',function(){S.scn='nirvaan';compute();renderBoard();renderDrill();renderDepotExtra()});
+  $('#sort').addEventListener('change',function(e){S.sort=e.target.value;renderBoard()});
+  $('#board').addEventListener('click',function(e){var r=e.target.closest('tr[data-i]');if(!r)return;S.sel=+r.dataset.i;renderBoard();renderDrill();renderDepotExtra()});
+  $('#reset').addEventListener('click',function(){var sc=S.scn;S=JSON.parse(JSON.stringify(DEF));S.scn=sc;['t0','adh','mov','cap','vol','saf'].forEach(function(k){$('#'+k).value=S[k]});$('#sort').value='priority';all()});
+  const main=document.querySelector('main'), grid=document.querySelector('.grid'), old=[...main.children];
+  document.querySelector('.top h1').textContent='NIRVAAN / CONTROL TOWER';
+  document.querySelector('.top .sub').textContent='VCPL · READY → MOVE → PROVE · Decision support prototype';
+  const titles=['Executive overview','Planning & scenarios','Network & depots','Shipment execution & proof','Finance & pilot','Assumptions & audit'];
+  const nav=document.createElement('nav');nav.className='nav';grid.before(nav);
+  const pages=titles.map((t,i)=>{let b=document.createElement('button');b.textContent=('0'+(i+1))+' / '+t;nav.append(b);let e=document.createElement('div');e.className='page';main.append(e);b.onclick=()=>openPage(i);return e});
+  function openPage(i){pages.forEach((p,j)=>{p.hidden=i!==j;nav.children[j].classList.toggle('active',i===j)});grid.classList.toggle('wide',i!==1&&i!==2);if(i===1){chartA();chartB()}}
+  function card(page,id,title,html=''){let e=document.createElement('section');e.className='card';e.id=id;e.innerHTML='<h2>'+title+'</h2>'+html;pages[page].append(e);return e}
+  function tiles(items){return '<div class="tiles">'+items.map(x=>'<div class="tile"><span class="lab">'+x[0]+'</span><strong>'+x[1]+'</strong><small>'+ (x[2]||'')+'</small></div>').join('')+'</div>'}
+  function table(headers,rows){return '<div class="wrap"><table><thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>'}
+  card(0,'overview','Day-22 pilot scenario / live model');pages[0].append(old[0],old[1]);
+  card(0,'targets','Month-9 target state',tiles([['Fill rate','93%','Target, not measured'],['OTIF','95%','Target, not modelled'],['ePOD','100%','Target, not measured']]));
+  card(1,'scenario','Stress-test the plan','<div class="flowline"><button class="action" data-case="base">Base case</button><button class="action" data-case="low">Low compliance · 60%</button><button class="action" data-case="cap">Capacity disruption · −15%</button><button class="action" data-case="safe">High safety buffer · 2 days</button></div><p class="mini">Low compliance activates the existing below-80% SMOOTH kill switch. Core allocation continues.</p><div id="stress"></div>');
+  card(1,'calc','Calculation drawer','<div id="calcout"></div>');
+  card(1,'fence','72-hour firm fence','<p>Capture the current first three days as an immutable demo commitment for this plan date. Changing levers will retain that commitment. A different date is a new scenario, not a rolling operational plan.</p><button class="action" id="lock">Lock current plan</button> <button class="action" id="unlock">Approve exception / unlock</button><p id="lockstate"></p>');
+  pages[1].append(old[2],old[3]);
+  card(2,'network','Network visibility','<p class="mini">Illustrative topology and proportional plant split; no plant/MW stock or capacity data was supplied. These are allocation views, not an upstream feasibility guarantee.</p><div class="flowline" id="nodes"></div><div id="nodeinfo"></div>');
+  pages[2].append(old[4]);card(2,'depotextra','Depot decision explanation');pages[2].append(old[5]);
+  card(3,'shipment','MOVE + PROVE / shipment execution','<p class="mini">Simulated shipment · no real GPS, ePOD, or payment integration.</p><div class="two"><div><label>Exception scenario <select id="exception"><option value="none">Normal delivery</option><option value="short">Invoice quantity mismatch</option><option value="late">Missed delivery slot</option><option value="proof">Missing ePOD / GPS mismatch</option></select></label><div id="steps"></div><button class="action" id="advance">Advance shipment</button> <button class="action" id="restart">Restart</button></div><div id="proofpanel"></div></div>');
+  card(4,'finance','Financial impact / base case','<p>Deck inputs, editable independently of dispatch simulation. Finance validation and overlap checks required.</p><label>Tariff pass-through benefit (₹ Cr) <input type="number" id="tariff" min="0" step="0.1" value="7.5"></label> <label>Utilisation & detention benefit (₹ Cr) <input type="number" id="detention" min="0" step="0.1" value="4.8"></label><div id="finout"></div><p class="mini">Year-1 realisation uses the implied deck factor 6.71/12.3; spend fixed at ₹3.98 Cr. Working-capital release, Tier-2 and lost-sales benefits excluded. No independent cost-driver data supplied.</p>');
+  card(4,'pilot','90-day pilot / matched control','<p>Finance-locked baseline and matched quotas required before launch. No actual measurements supplied. Enter illustrative measurements to demonstrate the scorecard; not Finance-approved.</p><div id="pilotout"></div>');
+  card(5,'register','Assumption register / F · D · A · V','<div id="regout"></div>');pages[5].append(old[6],old[7]);card(5,'audit','Decision audit trail','<p class="mini">Local session only; not a persistent or authenticated approval system.</p><div id="auditout"></div>');
+  let node='P1',stage=0,approved=false;let pilotValues={};
+  function log(msg){audit.unshift([new Date().toLocaleTimeString(),msg]);document.querySelector('#auditout').innerHTML=table(['Time','Demo event'],audit.length?audit:[['—','No events yet']])}
+  function renderDepotExtra(){let r=R.cur.rows[S.sel];if(!r)return;$('#depotextra').innerHTML='<h2>'+r.depot.id+' · allocation rationale</h2>'+tiles([['Opening inventory',fmt(r.opening)+' T'],['Confirmed inbound (assumed)',fmt(r.inbound)+' T'],['7-day forecast',fmt(r.demand)+' T'],['Firm / first 3 days',fmt(r.firm)+' T'],['Indicative',fmt(r.ind)+' T'],['Total release',fmt(r.total)+' T'],['Closing cover',f1(r.closing)+' d'],['Safety target',S.saf+' d']])+ '<p>Need = next two days of demand + safety stock target − inventory position (on-hand plus inbound). Nirvaan assigns 20 T trucks one at a time to the lowest projected cover among depots still needing stock. Arrival is dispatch + 2 days. '+(r.minCover<S.saf?'Safety buffer breached in this window.':'Safety buffer maintained in this window.')+'</p>'+table(['Day','Release T','Expected arrival day'],r.daily.map((v,k)=>[S.t0+k,fmt(v),S.t0+k+2]))+'<p class="mini">Fixed distributor days are applied in the separate secondary schedule, not as a primary allocation constraint.</p>'}
+  function renderNetwork(){let n=R.sN;let nodes=['P1','P2','P3','P4','MW-1','MW-2','MW-3'];$('#nodes').innerHTML=nodes.map(x=>'<button class="action" data-node="'+x+'">'+x+'</button>').join('')+'<span>→ 22 depots → 1,150 distributors / 34 DCs</span>';let rows=n.rows.filter(r=>node.startsWith('P')?r.depot.idx%4===+node.slice(1)-1:r.depot.mw===node);let total=rows.reduce((a,r)=>a+r.total,0);$('#nodeinfo').innerHTML='<h3>'+node+' · illustrative allocation</h3>'+tiles([['Allocated',fmt(total)+' T'],['Dependent depots',rows.length],['Available inventory','Unknown'],['Node capacity','Unknown']])+table(['Depot','Release T','Unserved T'],rows.map(r=>[r.depot.id,fmt(r.total),fmt(r.unmet)]));}
+  $('#nodes').onclick=e=>{if(e.target.dataset.node){node=e.target.dataset.node;renderNetwork()}};
+  function renderExtra(){let p=R.p,n=R.sN,shift=p.s*.48*p.M,breach=n.byDay.filter(v=>v>p.cap).length,under=n.rows.filter(r=>r.minCover<p.safety).length;
+    $('#overview').innerHTML='<h2>Day '+S.t0+' / live model</h2>'+tiles([['Month-end volume shifted',fmt(shift)+' T',f1(p.s*100)+'% of month-end'],['Peak requested load',fmt(R.mN.peakLoad)+' T/day'],['Peak modelled TAT',f1(R.mN.peakTat)+' h','Target ≤7.5 h'],['Depot demand unserved',fmt(n.totUnmet)+' T','7-day simulation']]);
+    $('#stress').innerHTML=tiles([['Trucks required',fmt(n.trucks)],['Below safety cover',under+' / 22'],['Release capacity breaches',breach+' days'],['Requested overload days',R.mN.days.filter(d=>d.load>p.cap).length],['Unserved demand',fmt(n.totUnmet)+' T'],['Peak turnaround',f1(R.mN.peakTat)+' h']]);
+    $('#calcout').innerHTML='<details open><summary>Order shifting & monthly peak</summary><p>'+fmt(p.M)+' × 48% × '+S.mov+'% × '+S.adh+'% '+(p.smooth?'':'(kill switch overrides to zero)')+' = <b>'+fmt(shift)+' T</b>.</p><p>Last 8 days: ('+fmt(.48*p.M)+' − '+fmt(shift)+') / 8 = '+fmt(.48*p.M*(1-p.s)/8)+' T/day. Earlier volume spread across days 9–22; peak is maximum of all days.</p></details><details><summary>Turnaround and fill</summary><p>TAT = 5.5 + '+K.A_TAT.toFixed(4)+' × max(0, load/capacity − '+K.U0.toFixed(4)+')². Calibrated to case endpoints 5.5 h and 13 h. Fill proxy = 93% × min(1, capacity/load). Monthly average weighted by requested load.</p></details><details><summary>Truck count and service</summary><p>Primary trucks = dispatched tonnes / 20. Unserved = demand minus stock served. Safety breach = minimum projected cover below selected policy. These are simulated, not actual.</p></details>';
+    $('#lockstate').textContent=locked?'Snapshot locked for Day '+locked.date+(locked.date===S.t0?' · '+breach+' capacity-conflict days; commitments retained':' · inactive on this date'):'No firm snapshot captured; first three days remain proposed.';
+    $('#regout').innerHTML=table(['Parameter','Current value','Class'],[['Annual volume','1.2 Mn T','F'],['Monthly volume',fmt(p.M)+' T','D / scenario'],['Month-end share','48%','F'],['Adherence',S.adh+'%','A'],['Movable share',S.mov+'%','A'],['Safety cover',S.saf+' days','A / policy'],['Safe capacity',fmt(p.cap)+' T/day','D / V'],['Primary payload','20 T','A'],['Secondary payload','10 T','A'],['Lead time','2 days','A'],['Node stocks / capacity','Not supplied','V'],['Depot profiles','Synthetic','A'],['TAT calibration','Two case points','D / V']]);renderNetwork();renderDepotExtra();visual();}
+  $('#scenario').onclick=e=>{let c=e.target.dataset.case;if(!c)return;Object.assign(S,{adh:80,mov:35,cap:5290,vol:100,saf:1});if(c==='low')S.adh=60;if(c==='cap')S.cap=4500;if(c==='safe')S.saf=2;['adh','mov','cap','vol','saf'].forEach(k=>$('#'+k).value=S[k]);log('Scenario: '+c);all()};
+  $('#lock').onclick=()=>{if(locked&&locked.date===S.t0){alert('Already locked; approve exception first.');return}locked={date:S.t0,rows:R.sN.rows.map(r=>r.daily.slice(0,3))};log('Firm snapshot captured for Day '+S.t0);all()};
+  $('#unlock').onclick=()=>{if(!locked)return;let reason=prompt('Coded reason and approver role (demo):');if(!reason||!reason.trim())return;locked=null;log('Firm snapshot released: '+reason.replace(/[<>&]/g,''));all()};
+  function finance(){let a=Math.max(0,+$('#tariff').value||0),b=Math.max(0,+$('#detention').value||0),run=a+b,cash=run*6.71/12.3;$('#finout').innerHTML=tiles([['Annualised exit run-rate','₹'+run.toFixed(2)+' Cr'],['Year-1 realised cash','₹'+cash.toFixed(2)+' Cr'],['Programme spend','₹3.98 Cr'],['Year-1 net benefit','₹'+(cash-3.98).toFixed(2)+' Cr']])+ '<p>Tariff ₹'+a.toFixed(2)+' Cr + utilisation/detention ₹'+b.toFixed(2)+' Cr = exit run-rate.</p>'};$('#tariff').oninput=finance;$('#detention').oninput=finance;
+  const metrics=[['Order-window adherence','≥80%','Sales'],['Slot adherence','≥90%','Plant/Yard'],['Peak truck TAT','≤7.5 h','Plant/Yard'],['Trips under 24 h','≤15%','Logistics'],['ePOD adoption','100% M9','Logistics'],['Rate checks','100%','Procurement']];
+  $('#pilotout').innerHTML=table(['KPI','Target','Owner','Pilot baseline','Pilot actual','Control baseline','Control actual','Difference in differences','Validation'],metrics.map((r,i)=>[...r,...[0,1,2,3].map(j=>'<input aria-label="'+r[0]+' measure '+j+'" type="number" step="any" style="width:85px" data-p="'+i+'-'+j+'">'),'<span id="did'+i+'">—</span>','Pending']));$('#pilotout').oninput=e=>{if(!e.target.dataset.p)return;let [i,j]=e.target.dataset.p.split('-');pilotValues[i+'-'+j]=e.target.value;let v=[0,1,2,3].map(k=>pilotValues[i+'-'+k]);$('#did'+i).textContent=v.every(x=>x!==undefined&&x!=='')?(+v[1]-+v[0]-+v[3]+ +v[2]).toFixed(2):'—'};
+
+  card(0,'opsvisual','Operational command centre','<p class="mini">Live model output · depot heatmap represents stock cover, not physical warehouse bins.</p><div class="opsgrid"><div><h3>Depot safety-cover heatmap</h3><div id="heatlegend" class="maplegend"></div><div id="heatgrid" class="heatgrid"></div></div><div><h3>Dispatch priority queue</h3><div id="priorityqueue"></div><h3 style="margin-top:16px">Operational alerts</h3><div id="opsalerts"></div></div></div>');
+  card(2,'geomap','India network · geographic schematic','<p class="mini">Illustrative locations and routes only; actual facility coordinates were not supplied. Lines show proposed allocation, not live truck movement or verified roads.</p><div class="maplegend"><span style="color:#62b9ff">● Plant</span><span style="color:#d4a3ff">◆ Mother warehouse</span><span style="color:#75dbb2">● Safe depot</span><span style="color:#ffd078">● Below buffer</span><span style="color:#ff8888">● Unserved demand</span></div><div class="mapframe" id="mapcanvas"></div><p id="mapcaption" class="mini">Select a facility to inspect allocations.</p>');
+  pages[2].insertBefore($('#geomap'),$('#network'));
+  function risk(r){return r.unmet>0.01?'red':r.minCover<R.p.safety?'amber':'green'}
+  function jumpDepot(i){S.scn='nirvaan';S.sel=i;compute();renderBoard();renderDrill();renderDepotExtra();openPage(2);$('#depotextra').scrollIntoView({behavior:'smooth',block:'start'})}
+  function visual(){let rows=R.sN.rows, sorted=[...rows].sort((a,b)=>a.minCover-b.minCover), colors={red:'#ff8888',amber:'#ffd078',green:'#75dbb2'};$('#heatlegend').innerHTML='<span style="color:#75dbb2">● At/above '+S.saf+' d</span><span style="color:#ffd078">● Below buffer</span><span style="color:#ff8888">● Unserved</span>';$('#heatgrid').innerHTML=rows.map(r=>'<button class="heatcell risk-'+risk(r)+'" data-depot="'+r.depot.idx+'"><strong>'+r.depot.id+'</strong><small>'+f1(r.minCover)+' d min</small></button>').join('');$('#priorityqueue').innerHTML=sorted.slice(0,6).map((r,i)=>'<div class="queueitem"><button class="action" data-depot="'+r.depot.idx+'">'+(i+1)+'. '+r.depot.id+'</button><span>'+fmt(r.total)+' T · '+r.trucks+' trucks</span><span style="color:'+colors[risk(r)]+'">'+f1(r.minCover)+' d</span></div>').join('')+'<p class="mini">Ranked by minimum projected cover; actual allocation priority is recalculated each day.</p>';let alerts=[];if(R.mN.peakTat>7.5)alerts.push('Turnaround exceeds 7.5 h target: '+f1(R.mN.peakTat)+' h');let under=rows.filter(r=>r.minCover<R.p.safety);if(under.length)alerts.push(under.length+' depots below safety buffer');if(R.sN.totUnmet>.01)alerts.push(fmt(R.sN.totUnmet)+' T unserved demand');let overload=R.sN.byDay.filter(v=>v>R.p.cap).length;if(overload)alerts.push(overload+' release days above capacity');if(!R.p.smooth)alerts.push('SMOOTH paused: adherence below 80%');$('#opsalerts').innerHTML=alerts.length?alerts.map(a=>'<div class="alertline" style="color:#ffd078">⚠ '+a+'</div>').join(''):'<p style="color:#75dbb2">No modelled exceptions.</p>';
+  const plants=[[180,150],[125,290],[285,330],[330,190]], mws=[[215,190],[170,315],[340,260]], groups={North:[[210,85],[255,105],[180,110],[280,145],[230,130]],West:[[105,210],[145,235],[110,260],[155,275],[125,310]],South:[[200,390],[230,440],[260,405],[285,365],[205,350]],East:[[345,210],[385,185],[370,245],[410,150],[400,210]],Central:[[220,245],[265,220],[275,270],[245,300],[310,285]]}, used={};let points=rows.map(r=>{let z=r.depot.zone,j=used[z]||0;used[z]=j+1;return groups[z][j]||[260+j*12,300]});let svg='<svg viewBox="0 0 490 500" role="img" aria-label="Illustrative India facility network"><defs><pattern id="mapgrid" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#26384a" stroke-width=".7"/></pattern></defs><rect width="490" height="500" fill="url(#mapgrid)"/><path d="M190 35 L220 47 240 37 263 70 251 95 285 125 315 135 342 161 376 156 400 128 449 135 459 157 424 184 390 183 360 210 349 245 320 275 298 314 278 354 264 400 234 461 213 438 192 394 170 350 156 315 133 291 110 267 83 250 67 222 96 202 115 180 128 149 153 130 164 90 Z" fill="#20384a" stroke="#67859a" stroke-width="2"/><text x="15" y="25">INDIA · schematic, not to scale</text>';plants.forEach((a,i)=>{let b=mws[i%3];svg+=`<path d="M${a} Q${a[0]+30},${b[1]-20} ${b}" fill="none" stroke="#62b9ff" stroke-width="2" opacity=".7"/>`});rows.forEach((r,i)=>{let a=mws[+r.depot.mw.slice(-1)-1],b=points[i];svg+=`<path d="M${a} Q${(a[0]+b[0])/2+12},${(a[1]+b[1])/2-16} ${b}" fill="none" stroke="${colors[risk(r)]}" stroke-width="${1+Math.min(2,r.total/1500)}" opacity=".65"/>`});function mark(a,label,col,attr,shape){return `<g tabindex="0" role="button" aria-label="Inspect ${label}" ${attr}><circle cx="${a[0]}" cy="${a[1]}" r="13" fill="transparent"/><circle cx="${a[0]}" cy="${a[1]}" r="${shape?7:5}" fill="${col}" stroke="#101c2b" stroke-width="1.5"/><text x="${a[0]+8}" y="${a[1]-7}">${label}</text></g>`}rows.forEach((r,i)=>svg+=mark(points[i],r.depot.id,colors[risk(r)],'data-depot="'+i+'"',false));plants.forEach((a,i)=>svg+=mark(a,'P'+(i+1),'#62b9ff','data-mapnode="P'+(i+1)+'"',true));mws.forEach((a,i)=>svg+=mark(a,'MW-'+(i+1),'#d4a3ff','data-mapnode="MW-'+(i+1)+'"',true));$('#mapcanvas').innerHTML=svg+'</svg>';
+  }
+  function visualClick(e){let t=e.target.closest('[data-depot],[data-mapnode]');if(!t)return;if(t.dataset.depot!==undefined)jumpDepot(+t.dataset.depot);else{node=t.dataset.mapnode;renderNetwork();$('#nodeinfo').scrollIntoView({behavior:'smooth',block:'center'})}}
+  $('#opsvisual').onclick=visualClick;$('#mapcanvas').onclick=visualClick;$('#mapcanvas').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();visualClick(e)}};
+  card(3,'shipqueue','Shipment tracking desk','<p class="mini">Six synthetic 20 T demo shipments, independently tracked. Select one to operate its workflow.</p><div id="shiprows"></div>');pages[3].insertBefore($('#shipqueue'),$('#shipment'));
+  card(3,'mobileproof','Driver mobile ePOD','<div class="opsgrid"><div class="phone"><h3>NIRVAAN / Driver</h3><p id="mobileid"></p><label>Recipient name<input id="recipient" autocomplete="off"></label><label>Delivered quantity (T)<input id="delqty" type="number" min="0" max="20" step="0.1" value="20"></label><label>Customer signature</label><canvas id="signature" width="300" height="130" aria-label="Draw customer signature"></canvas><button class="action" id="clearsig">Clear signature</button><label>Delivery evidence (optional photo)<input id="photo" type="file" accept="image/*"></label><button class="action" id="saveproof">Save delivery proof</button><p id="mobilemsg" class="mini" role="status"></p></div><div><h3>Proof and reconciliation</h3><div id="proofreceipt"></div><p class="mini">Signature and photo stay in this browser session. GPS, timestamps, driver identities and payment decisions are demonstration data. No proof is sent to a server.</p></div></div>');
+  const shipments=Array.from({length:6},(_,i)=>({id:'NV-'+String(22+i).padStart(4,'0'),depot:'D'+String(6+i).padStart(2,'0'),stage:0,ex:'none',approved:false,proof:null}));let activeShip=0, signed=false, photoData='', drawing=false;const canvas=$('#signature'),ctx=canvas.getContext('2d');ctx.lineWidth=2.5;ctx.lineCap='round';ctx.strokeStyle='#172536';
+  function clearSignature(){ctx.clearRect(0,0,canvas.width,canvas.height);signed=false}function xy(e){let b=canvas.getBoundingClientRect();return [(e.clientX-b.left)*canvas.width/b.width,(e.clientY-b.top)*canvas.height/b.height]}
+  canvas.onpointerdown=e=>{drawing=true;canvas.setPointerCapture(e.pointerId);ctx.beginPath();ctx.moveTo(...xy(e))};canvas.onpointermove=e=>{if(drawing){ctx.lineTo(...xy(e));ctx.stroke();signed=true}};canvas.onpointerup=canvas.onpointercancel=()=>drawing=false;$('#clearsig').onclick=clearSignature;$('#photo').onchange=e=>{let f=e.target.files[0];photoData='';if(f&&f.type.startsWith('image/')&&f.size<=5e6){let reader=new FileReader();let selected=activeShip;reader.onload=()=>{if(activeShip===selected)photoData=reader.result};reader.readAsDataURL(f)}else if(f)$('#mobilemsg').textContent='Choose an image under 5 MB.'};
+  function payment(q){if(q.stage<4)return 'Pending';if(!q.proof||q.ex==='proof')return 'HELD · proof / GPS';if((q.proof.qty!==20||q.ex!=='none')&&!q.approved)return 'HELD · exception';return 'Eligible for reconciliation'}
+  function esc(x){return String(x).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+  function shipUI(){let q=shipments[activeShip];let names=['Order confirmed','Truck assigned','In transit','Delivery confirmation','Exception / payment'];$('#shiprows').innerHTML=table(['Shipment','Depot','Status','Invoice','Proof','Payment'],shipments.map((x,i)=>['<button class="action" data-ship="'+i+'">'+(i===activeShip?'▸ ':'')+x.id+'</button>',x.depot,names[x.stage],'20 T',x.proof?'Captured':'Pending',payment(x)]));$('#steps').innerHTML=names.map((x,i)=>'<div class="step '+(i<q.stage?'done':i===q.stage?'current':'')+'">'+(i+1)+' / '+x+'</div>').join('');$('#proofpanel').innerHTML='<h3>'+q.id+' · '+q.depot+'</h3>'+tiles([['Invoice','20 T'],['Delivered',q.proof?q.proof.qty+' T':'Pending'],['ETA','Day '+(S.t0+2)+' · 10:00','Illustrative'],['GPS',q.stage<2?'Pending':q.ex==='proof'?'Mismatch':'Simulated match']])+'<p>Vehicle DEMO-'+(activeShip+6)+' · LSP A</p><p>Payment: <b>'+payment(q)+'</b></p><p>'+(q.ex==='late'?'Notify Yard / Logistics Head.':q.ex==='proof'?'Notify Logistics and Finance; correct GPS mismatch and capture proof.':q.proof&&q.proof.qty!==20?'Notify depot and Finance; reconcile shortage.':'Standard proof validation.')+'</p>'+(q.stage===4&&q.proof&&q.ex!=='proof'&&payment(q).startsWith('HELD')?'<button class="action" id="resolveproof">Record resolved exception</button>':'');if($('#resolveproof'))$('#resolveproof').onclick=()=>{let v=prompt('Resolution evidence and authorised role (demo)');if(v&&v.trim()){q.approved=true;log('Shipment '+q.id+' exception resolved: '+esc(v));shipUI()}};$('#advance').disabled=q.stage===4;$('#mobileid').textContent=q.id+' · '+q.depot+' · Invoice 20 T';$('#proofreceipt').innerHTML=q.proof?'<p>Recipient: '+esc(q.proof.name)+' · '+q.proof.qty+' T</p><p>Captured: '+esc(q.proof.time)+'</p><img class="proofthumb" alt="Captured signature" src="'+q.proof.sig+'">'+(q.proof.photo?'<p><img class="proofthumb" alt="Delivery evidence" src="'+q.proof.photo+'"></p>':'')+'<p>'+payment(q)+'</p>':'<p>No proof captured for this shipment.</p>';}
+  function loadShip(){let q=shipments[activeShip];$('#exception').value=q.ex;$('#recipient').value=q.proof?q.proof.name:'';$('#delqty').value=q.proof?q.proof.qty:q.ex==='short'?18:20;$('#photo').value='';photoData='';clearSignature();$('#mobilemsg').textContent='';shipUI()}
+  $('#shiprows').onclick=e=>{let b=e.target.closest('[data-ship]');if(b){activeShip=+b.dataset.ship;loadShip()}};$('#advance').onclick=()=>{let q=shipments[activeShip];q.stage=Math.min(4,q.stage+1);log(q.id+' stage '+(q.stage+1));shipUI()};$('#restart').onclick=()=>{Object.assign(shipments[activeShip],{stage:0,approved:false,proof:null,ex:'none'});loadShip()};$('#exception').onchange=()=>{let q=shipments[activeShip];q.ex=$('#exception').value;q.approved=false;if(!q.proof)$('#delqty').value=q.ex==='short'?18:20;shipUI()};$('#saveproof').onclick=()=>{let q=shipments[activeShip],name=$('#recipient').value.trim(),qty=+$('#delqty').value;if(q.stage<3){$('#mobilemsg').textContent='Advance to delivery confirmation first.';return}if(!name||!signed||$('#delqty').value===''||!Number.isFinite(qty)||qty<0||qty>20){$('#mobilemsg').textContent='Enter recipient, quantity 0–20 T and draw a signature.';return}q.proof={name,qty,sig:canvas.toDataURL(),photo:photoData,time:new Date().toLocaleString()};q.approved=false;$('#mobilemsg').textContent='Proof saved for '+q.id;log(q.id+' ePOD captured · '+qty+' T');shipUI()};loadShip();
+
+  finance();log('Control tower session started');openPage(0);
+
+  renderProv();all();
+  var tm;if(window.ResizeObserver){new ResizeObserver(function(){clearTimeout(tm);tm=setTimeout(function(){chartA();chartB()},80)}).observe($('#chartA'))}
+  if(document.fonts&&document.fonts.ready)document.fonts.ready.then(function(){chartA();chartB()});
+})();
+</script>
+
+</body></html>
